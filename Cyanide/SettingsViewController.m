@@ -1132,6 +1132,11 @@ static bool settings_stop_livewp_registered(BOOL springboardWillDie)
     return livewp_stop_in_session();
 }
 
+static void settings_request_quickloader_stop(void) { quickloader_request_stop(); }
+static void settings_request_repotweaks_stop(void) { repotweaks_request_stop(); }
+static BOOL settings_quickloader_running(void) { return quickloader_has_active_timers() ? YES : NO; }
+static BOOL settings_repotweaks_running(void) { return repotweaks_has_active_timers() ? YES : NO; }
+
 static bool settings_stop_quickloader_registered(BOOL springboardWillDie)
 {
     (void)springboardWillDie;
@@ -1191,8 +1196,12 @@ static void settings_each_springboard_cleanup_entry(void (^block)(const Settings
         // observers that pause/resume on their own without pinning the
         // RemoteCall session open. Manual Disable and Clean Up still remove them.
         { kSettingsFastLockXLiteEnabled, "FastLockX Lite", NULL, settings_stop_fastlockx_lite_registered, fastlockx_lite_forget_remote_state, NULL, NO, NO },
-        { kSettingsQuickLoaderEnabled, "QuickLoader", NULL, settings_stop_quickloader_registered, NULL, NULL, YES, YES },
-        { kSettingsRepoTweaksEnabled, "RepoTweaks", NULL, settings_stop_repotweaks_registered, NULL, NULL, YES, YES },
+        // BOTH NO: one-shot JS scripts finish inside Apply and do not need the
+        // SpringBoard RemoteCall session pinned open afterward. Scripts that
+        // schedule active setInterval/setTimeout timers still hold the session
+        // and trigger termination cleanup via settings_any_registered_live_loop_running().
+        { kSettingsQuickLoaderEnabled, "QuickLoader", settings_request_quickloader_stop, settings_stop_quickloader_registered, NULL, settings_quickloader_running, NO, NO },
+        { kSettingsRepoTweaksEnabled, "RepoTweaks", settings_request_repotweaks_stop, settings_stop_repotweaks_registered, NULL, settings_repotweaks_running, NO, NO },
         { nil, "Kill All Apps", NULL, NULL, killallapps_forget_remote_state, NULL, NO, NO },
     };
     size_t count = sizeof(entries) / sizeof(entries[0]);
@@ -7709,6 +7718,8 @@ void settings_application_did_enter_background(void)
         ([d boolForKey:kSettingsGravityLiteEnabled] && g_springboard_rc_ready) ||
         themerLiveNeeded ||
         settings_labels_running() ||   // iOS 17 Hide Labels loop needs the app kept alive
+        settings_quickloader_running() ||
+        settings_repotweaks_running() ||
         ([d boolForKey:kSettingsLiveWPEnabled]      && g_springboard_rc_ready);
     if (anyLiveLoopNeeded) {
         if ([d boolForKey:kSettingsKeepAlive]) {
