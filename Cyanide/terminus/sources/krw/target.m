@@ -84,6 +84,23 @@ static BOOL KRWIsIPadAir5M1(void) {
         strcmp(KRWOffsetsBuild(machine, build), "24A446") == 0;
 }
 
+/* iPad Pro 13-inch (M5), iPad17,3 on iPadOS 27.0 beta 4 (24A5390f).
+ * The two-map zero_h18 carrier is rejected at program load (ANE code 6,
+ * 0x10004) on this beta build, like the hybrid-geometry beta in Terminus
+ * PR #63. Use the generic one-map zero carrier and accept a completed load. */
+static BOOL KRWIsIPad17_3Beta(void) {
+    char machine[32] = {0};
+    char build[32] = {0};
+    size_t machineSize = sizeof(machine);
+    size_t buildSize = sizeof(build);
+    if (sysctlbyname("hw.machine", machine, &machineSize, NULL, 0) != 0 ||
+        sysctlbyname("kern.osversion", build, &buildSize, NULL, 0) != 0) {
+        return NO;
+    }
+    return strcmp(machine, "iPad17,3") == 0 &&
+        strcmp(build, "24A5390f") == 0;
+}
+
 static void KRWUseTemplates(KRWTarget *target,
                             const KRWTemplate *read,
                             const KRWTemplate *zero) {
@@ -276,9 +293,18 @@ BOOL KRWTargetConfigure(const KRWKernelLayout *layout,
             // the legacy planes. The two-map plan for them was validated on
             // iPhone17,3 / 24B156 by dr1408 (Cyanide PR #156).
             configured.transientZeroWrite = YES;
-            configured.zeroMapCount = 2;
             read = &kReadS9;
-            zero = &kZeroRedirect;
+            if (KRWIsIPad17_3Beta()) {
+                // The two-map zero_h18 carrier is rejected at program load
+                // (ANE code 6, 0x10004) on this 27.0 beta build. Use the
+                // generic one-map zero carrier and accept a completed load.
+                configured.zeroMapCount = 1;
+                configured.acceptsCompletedLoad = YES;
+                zero = &kZeroGeneric;
+            } else {
+                configured.zeroMapCount = 2;
+                zero = &kZeroRedirect;
+            }
             break;
         case 10:
         case 11:

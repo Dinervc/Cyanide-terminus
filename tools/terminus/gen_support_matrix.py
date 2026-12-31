@@ -105,11 +105,13 @@ def build_harness(tmp):
 
 def admitted(exe, r):
     """True when terminus_backend.m admits the pair (allowlist or beta)."""
-    ios = (VERSION.get(r["build"])
-           or (f"27.{r['build'][5]}" if r["build"][:5] in ("24A53", "24B50") else "27.0"))
+    ios = VERSION.get(r["build"])
+    if not ios:
+        # 24A53xx are 27.0 betas; 24B50xx are 27.1/27.2 betas.
+        ios = "27.0" if r["build"][:5] == "24A53" else "27.1" if r["build"][:5] == "24B50" else "27.0"
     # kern.osproductversion on RC builds is numeric, not the "27.0 RC" label.
     if " " in ios:
-        ios = ios.split()[0] 
+        ios = ios.split()[0]
     out = subprocess.run([exe, r["machine"], r["build"], ios,
                           CPU_FAMILY.get(r["chip"], "0x1B588BB3")],
                          check=True, capture_output=True, text=True).stdout
